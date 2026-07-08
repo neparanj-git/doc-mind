@@ -1,0 +1,35 @@
+{
+    "name": "docmind",
+    "version": "1.0.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "next lint"
+    },
+    "dependencies": {
+        "@supabase/ssr": "^0.12.0",
+        "@supabase/supabase-js": "^2.110.0",
+        "lucide-react": "^0.511.0",
+        "next": "15.3.5",
+        "pdf-parse": "^1.1.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "react-hot-toast": "^2.5.2",
+        "react-markdown": "^10.1.0",
+        "remark-gfm": "^4.0.1",
+        "sonner": "^2.0.3"
+    },
+    "devDependencies": {
+        "@types/node": "^22.13.10",
+        "@types/react": "^19.0.10",
+        "@types/react-dom": "^19.0.4",
+        "autoprefixer": "^10.5.1",
+        "eslint": "^9",
+        "eslint-config-next": "15.3.5",
+        "postcss": "^8.5.15",
+        "tailwindcss": "^3.4.17",
+        "typescript": "^5.8.2"
+    }
+}
