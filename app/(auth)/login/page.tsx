@@ -18,6 +18,14 @@ export default function LoginPage() {
   function friendlyAuthError(message: string) {
     const normalized = message.toLowerCase();
 
+    if (
+      normalized.includes("load failed") ||
+      normalized.includes("failed to fetch") ||
+      normalized.includes("network")
+    ) {
+      return "The authentication service is starting up or temporarily unavailable. Please wait a few seconds and try again.";
+    }
+
     if (normalized.includes("invalid login credentials")) {
       return "Incorrect email or password. Please try again.";
     }

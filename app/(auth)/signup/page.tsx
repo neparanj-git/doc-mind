@@ -19,6 +19,14 @@ export default function SignupPage() {
   function friendlyAuthError(message: string) {
     const normalized = message.toLowerCase();
 
+    if (
+      normalized.includes("load failed") ||
+      normalized.includes("failed to fetch") ||
+      normalized.includes("network")
+    ) {
+      return "The authentication service is starting up or temporarily unavailable. Please wait a few seconds and try again.";
+    }
+
     if (normalized.includes("already registered") || normalized.includes("already exists")) {
       return "An account with this email already exists. Try signing in instead.";
     }
