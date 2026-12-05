@@ -18,9 +18,8 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { answerWithSources, NOT_FOUND } from "@/lib/grounding";
 import { supabase } from "@/lib/supabase";
-
-const NOT_FOUND = "Not found in pdf.";
 
 type Message = {
   id: string;
@@ -263,6 +262,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           question,
           documentIds: selectedPdfs.map((pdf) => pdf.id),
+          attachmentIds: pdfs.map((pdf) => pdf.id),
           conversationId: activeConversationId,
         }),
       });
@@ -277,7 +277,7 @@ export default function ChatPage() {
         {
           id: crypto.randomUUID(),
           role: "assistant",
-          content: data.answer || NOT_FOUND,
+          content: answerWithSources(data.answer, data.evidence ?? []),
         },
       ]);
 
@@ -456,7 +456,7 @@ export default function ChatPage() {
                       <h2>{pdfs.length ? "What would you like to know?" : "Open a document"}</h2>
                       <p>{pdfs.length
                         ? "Ask a question about the selected PDFs below."
-                        : "Upload a PDF to ask questions about its contents."}</p>
+                        : "Upload a PDF to ask questions and see the passages behind the answers."}</p>
                       {!pdfs.length && (
                         <button type="button" className="workspace-primary" disabled={busy} onClick={() => fileRef.current?.click()}>
                           {uploading ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <UploadCloud size={17} aria-hidden="true" />}

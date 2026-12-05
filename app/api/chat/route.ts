@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
-import { fallbackAnswer, linkDocumentsToConversation, retrieveContext } from "@/lib/documents";
-import {
-  addMessage,
-  createConversation,
-  titleFromQuestion,
-} from "@/lib/conversations";
+import { linkDocumentsToConversation, retrieveContext } from "@/lib/documents";
+import { addExchange, createConversation, titleFromQuestion } from "@/lib/conversations";
+import { answerWithSources } from "@/lib/grounding";
 import { answerFromContext } from "@/lib/groq";
 import { getAuthedUser } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
   try {
@@ -19,71 +18,69 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const question = String(body?.question || "").trim();
-    const documentIds = Array.isArray(body?.documentIds) ? body.documentIds : [];
+    const question = typeof body?.question === "string" ? body.question.trim() : "";
+    const documentIds: string[] = Array.isArray(body?.documentIds) ? [...new Set<string>(body.documentIds)] : [];
+    const attachmentIds = Array.isArray(body?.attachmentIds)
+      ? [...new Set<string>([...documentIds, ...body.attachmentIds])]
+      : documentIds;
     let conversationId = typeof body?.conversationId === "string" ? body.conversationId : null;
 
-    if (!question) {
-      return NextResponse.json({ error: "Question is required." }, { status: 400 });
+    if (!question || question.length > 4000) {
+      return NextResponse.json({ error: "Enter a question of up to 4,000 characters." }, { status: 400 });
     }
 
-    // Lazily create the conversation on the first message of a new chat,
-    // so "New chat" doesn't clutter the sidebar until something is actually asked.
-    if (!conversationId) {
-      let title = titleFromQuestion(question);
+    if (!documentIds.length) {
+      return NextResponse.json({ error: "Attach a PDF before asking a question." }, { status: 400 });
+    }
 
-      if (documentIds.length) {
-        const { data: firstDoc } = await supabase
-          .from("documents")
-          .select("name")
-          .eq("user_id", user.id)
-          .eq("id", documentIds[0])
-          .maybeSingle();
+    if (attachmentIds.some((id) => typeof id !== "string" || !UUID.test(id)) ||
+        (conversationId && !UUID.test(conversationId))) {
+      return NextResponse.json({ error: "Invalid PDF or chat selection." }, { status: 400 });
+    }
 
-        if (firstDoc?.name) {
-          title = firstDoc.name;
-        }
+    const { data: documents, error: documentsError } = await supabase
+      .from("documents")
+      .select("id, name, conversation_id")
+      .eq("user_id", user.id)
+      .in("id", attachmentIds);
+    if (documentsError) throw new Error(documentsError.message);
+    if (documents.length !== attachmentIds.length ||
+        documents.some((doc) => doc.conversation_id && doc.conversation_id !== conversationId)) {
+      return NextResponse.json({ error: "One or more PDFs are unavailable in this chat." }, { status: 404 });
+    }
+
+    if (conversationId) {
+      const { data: conversation, error } = await supabase.from("conversations")
+        .select("id").eq("id", conversationId).eq("user_id", user.id).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!conversation) {
+        return NextResponse.json({ error: "Chat not found." }, { status: 404 });
       }
+    }
 
+    const context = await retrieveContext(supabase, user.id, question, documentIds);
+    const result = await answerFromContext(question, context);
+    if (!result) {
+      return NextResponse.json(
+        { error: "DocMind couldn’t verify an answer right now. Please try again." },
+        { status: 503 }
+      );
+    }
+
+    if (!conversationId) {
+      const title = documents.find(({ id }) => id === documentIds[0])?.name || titleFromQuestion(question);
       conversationId = await createConversation(supabase, user.id, title);
     }
 
-    // Attach any documents that were uploaded but not yet tied to a chat
-    // (e.g. uploaded in a fresh "New chat" before the first message) so
-    // deleting this conversation later also cleans up its documents.
-    if (documentIds.length) {
-      await linkDocumentsToConversation(supabase, user.id, documentIds, conversationId);
-    }
-
-    await addMessage(supabase, user.id, conversationId, "user", question);
-
-    const context = await retrieveContext(supabase, user.id, question, documentIds);
-
-    if (!context) {
-      const answer = "Please upload a PDF first.";
-      await addMessage(supabase, user.id, conversationId, "assistant", answer);
-      return NextResponse.json({ answer, sources: [], conversationId });
-    }
-
-    const modelAnswer = await answerFromContext(question, context);
-    const sources = Array.from(
-      new Set(
-        context
-          .split("\n\n---\n\n")
-          .map((source) => source.match(/^\[([^\]]+)\]/)?.[1])
-          .filter((source): source is string => Boolean(source))
-      )
+    await linkDocumentsToConversation(supabase, user.id, attachmentIds, conversationId);
+    await addExchange(
+      supabase, user.id, conversationId, question, answerWithSources(result.answer, result.evidence)
     );
 
-    const answer = modelAnswer || fallbackAnswer(context, question);
-    await addMessage(supabase, user.id, conversationId, "assistant", answer);
-
     return NextResponse.json({
-      answer,
-      sources,
+      ...result,
+      sources: [...new Set(result.evidence.map(({ source }) => source))],
       conversationId,
-      usedModel: Boolean(modelAnswer),
-      groqConfigured: Boolean(process.env.GROQ_API_KEY),
     });
   } catch (error) {
     return NextResponse.json(

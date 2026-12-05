@@ -45,7 +45,8 @@ export async function getConversationMessages(
     .select("id, role, content")
     .eq("user_id", userId)
     .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) {
     throw new Error(error.message);
@@ -77,20 +78,20 @@ export async function createConversation(
   return data.id as string;
 }
 
-/** Appends a message to a conversation and bumps its updated_at for sidebar ordering. */
-export async function addMessage(
+/** Writes both sides of the exchange together, then updates the sidebar order. */
+export async function addExchange(
   supabase: SupabaseClient,
   userId: string,
   conversationId: string,
-  role: "user" | "assistant",
-  content: string
+  question: string,
+  answer: string
 ) {
-  const { error: insertError } = await supabase.from("chat_messages").insert({
-    conversation_id: conversationId,
-    user_id: userId,
-    role,
-    content,
-  });
+  const now = Date.now();
+  const conversation = { conversation_id: conversationId, user_id: userId };
+  const { error: insertError } = await supabase.from("chat_messages").insert([
+    { ...conversation, role: "user", content: question, created_at: new Date(now).toISOString() },
+    { ...conversation, role: "assistant", content: answer, created_at: new Date(now + 1).toISOString() },
+  ]);
 
   if (insertError) {
     throw new Error(insertError.message);
@@ -102,9 +103,7 @@ export async function addMessage(
     .eq("id", conversationId)
     .eq("user_id", userId);
 
-  if (touchError) {
-    throw new Error(touchError.message);
-  }
+  if (touchError) console.warn("Could not update the chat order.");
 }
 
 export function titleFromQuestion(question: string) {

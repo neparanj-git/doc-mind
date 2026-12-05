@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { deleteConversation, getConversationMessages } from "@/lib/conversations";
+import { listDocuments } from "@/lib/documents";
 import { getAuthedUser } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
@@ -16,9 +17,12 @@ export async function GET(
     }
 
     const { id } = await params;
-    const messages = await getConversationMessages(supabase, user.id, id);
+    const [messages, documents] = await Promise.all([
+      getConversationMessages(supabase, user.id, id),
+      listDocuments(supabase, user.id, id),
+    ]);
 
-    return NextResponse.json({ messages });
+    return NextResponse.json({ messages, documents });
   } catch (error) {
     return NextResponse.json(
       { error: (error as Error).message || "Could not load this chat." },
