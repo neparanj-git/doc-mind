@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
 
 export const metadata: Metadata = {
-  title: "PDF AI Chatbot - Chat with Your Documents",
-  description: "Upload PDFs and get instant answers powered by AI. Fast, accurate, intelligent document analysis.",
+  title: "DocMind — Find the answer in your documents",
+  description: "Upload a PDF, ask a question, and see the source passage behind the answer.",
 };
 
 export default function RootLayout({
@@ -13,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>
         {children}
         <Toaster 
