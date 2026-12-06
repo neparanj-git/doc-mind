@@ -9,13 +9,15 @@ import {
   FileText,
   Loader2,
   LogOut,
-  Menu,
+  History,
+  ChevronDown,
+  BookOpenText,
   MessageSquare,
   Plus,
   Send,
   Trash2,
   Paperclip,
-  User,
+  UserRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { answerWithSources, NOT_FOUND } from "@/lib/grounding";
@@ -47,7 +49,7 @@ export default function ChatPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [error, setError] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState<boolean | null>(null);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [accountMenu, setAccountMenu] = useState<"header" | "sidebar" | null>(null);
 
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -58,6 +60,7 @@ export default function ChatPage() {
   const showUpload = !pdfs.length || uploadOpen;
   const selectedPdfs = pdfs.filter((pdf) => !excludedIds.includes(pdf.id));
 
+  const questionRef = useRef<HTMLTextAreaElement>(null);
   const uploadToggle = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -255,7 +258,7 @@ export default function ChatPage() {
   }
 
   async function handleLogout() {
-    setUserMenuOpen(false);
+    setAccountMenu(null);
     await supabase.auth.signOut();
     router.replace("/");
   }
@@ -268,19 +271,45 @@ export default function ChatPage() {
           DocMind
         </Link>
         <h1>Document workspace</h1>
-        <button
-          type="button"
-          onClick={() => setSidebarOpen((value) =>
-            !(value ?? !window.matchMedia("(max-width: 720px)").matches)
-          )}
-          aria-label="Toggle chat history"
-          aria-controls="chat-sidebar"
-          aria-expanded={sidebarOpen ?? undefined}
-          className="workspace-history-toggle"
-        >
-          <Menu size={18} aria-hidden="true" />
-          <span>History</span>
-        </button>
+        <div className="workspace-header-actions">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((value) =>
+              !(value ?? !window.matchMedia("(max-width: 720px)").matches)
+            )}
+            aria-label="Toggle chat history"
+            title="Toggle chat history"
+            aria-controls="chat-sidebar"
+            aria-expanded={sidebarOpen ?? undefined}
+            className="workspace-history-toggle"
+          >
+            <History size={18} aria-hidden="true" />
+            <span>History</span>
+          </button>
+          <div className="workspace-header-account" onKeyDown={(event) => {
+            if (event.key === "Escape") setAccountMenu(null);
+          }}>
+            <button
+              type="button"
+              className="workspace-avatar"
+              aria-label="Account options"
+              title="Account options"
+              aria-expanded={accountMenu === "header"}
+              onClick={() => setAccountMenu((menu) => menu === "header" ? null : "header")}
+            >
+              <UserRound size={18} aria-hidden="true" />
+            </button>
+            {accountMenu === "header" && (
+              <div className="workspace-account-popover">
+                <p className="truncate px-3 pt-2 text-sm font-semibold">{userName || "Account"}</p>
+                <p className="truncate px-3 pb-2 text-xs text-slate-600">{userEmail}</p>
+                <button type="button" onClick={handleLogout}>
+                  <LogOut size={16} aria-hidden="true" /> Log out
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </header>
 
       <div className="workspace-body">
@@ -331,7 +360,7 @@ export default function ChatPage() {
                 key={conversation.id}
                 className={`group mt-1 flex w-full items-center gap-1 rounded-lg transition-colors ${
                   conversation.id === activeConversationId
-                    ? "bg-[#e2e8f6] text-[#36457c]"
+                    ? "bg-[var(--doc-soft-blue)] text-[var(--landing-indigo)]"
                     : "text-slate-700 hover:bg-white/80"
                 }`}
               >
@@ -361,7 +390,7 @@ export default function ChatPage() {
           </div>
 
           <div className="relative shrink-0 border-t border-[var(--landing-border)] p-3">
-            {userMenuOpen && (
+            {accountMenu === "sidebar" && (
               <div className="absolute bottom-full left-3 right-3 z-10 rounded-lg border border-[var(--landing-border)] bg-white p-1 shadow-lg">
                 <button
                   onClick={handleLogout}
@@ -375,13 +404,13 @@ export default function ChatPage() {
 
             <button
               type="button"
-              onClick={() => setUserMenuOpen((value) => !value)}
-              aria-expanded={userMenuOpen}
+              onClick={() => setAccountMenu((menu) => menu === "sidebar" ? null : "sidebar")}
+              aria-expanded={accountMenu === "sidebar"}
               className="flex w-full items-center justify-between rounded-lg px-2 py-2 hover:bg-white/80"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e7ebf6] text-[#36457c]">
-                  <User size={16} />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--doc-soft-blue)] text-[var(--landing-indigo)]">
+                  <UserRound size={16} />
                 </div>
 
                 <div className="min-w-0 text-left">
@@ -393,7 +422,7 @@ export default function ChatPage() {
               <ChevronUp
                 size={16}
                 className={`shrink-0 text-slate-600 transition-transform ${
-                  userMenuOpen ? "rotate-180" : ""
+                  accountMenu === "sidebar" ? "rotate-180" : ""
                 }`}
               />
             </button>
@@ -409,135 +438,152 @@ export default function ChatPage() {
                 </div>
               ) : (
                 <>
-                  {!messages.length && (
-                    <div className="workspace-empty" data-upload={showUpload}>
-                      <h2>{pdfs.length ? "What would you like to know?" : "Start with a PDF"}</h2>
-                      <p>{pdfs.length
-                        ? "Ask a question about the selected PDFs below."
-                        : "Upload a document to ask questions and see the passages behind the answers."}</p>
+                  {!messages.length && !showUpload && (
+                    <div className="workspace-empty">
+                      <BookOpenText size={26} aria-hidden="true" />
+                      <h2>Ask about your documents</h2>
+                      <p>Choose which PDFs to search, then ask a question below.</p>
                     </div>
                   )}
-                  {messages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={`workspace-message flex ${
-                        message.role === "user" ? "justify-end" : "justify-start"
-                      }`}
-                    >
+                  {messages.map((message) => {
+                    const sourceStart = message.role === "assistant" ? message.content.lastIndexOf("\n\n### Source passages\n\n> **") : -1;
+                    const answer = sourceStart === -1 ? message.content : message.content.slice(0, sourceStart);
+                    const sources = sourceStart === -1 ? "" : message.content.slice(sourceStart + "\n\n### Source passages\n\n".length);
+                    return (
                       <div
-                        className={`max-w-[92%] min-w-0 break-words rounded-2xl px-4 py-3 text-base leading-6 md:max-w-[85%] ${
-                          message.role === "user"
-                            ? "bg-[#e1e8f8] text-[#27345a]"
-                            : "border border-[var(--landing-border)] bg-white text-slate-800"
+                        key={message.id}
+                        className={`workspace-message flex ${
+                          message.role === "user" ? "justify-end" : "justify-start"
                         }`}
                       >
-                        {message.role === "assistant" && message.content === NOT_FOUND ? (
-                          <span className="font-semibold tracking-wide text-[#36457c]">{NOT_FOUND}</span>
-                        ) : message.role === "assistant" ? (
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            disallowedElements={["img"]}
-                            components={{
-                              h1: ({ children }) => (
-                                <h1 className="mb-3 text-lg font-semibold leading-7 text-slate-800">
-                                  {children}
-                                </h1>
-                              ),
-                              h2: ({ children }) => (
-                                <h2 className="mb-2 mt-4 text-base font-semibold leading-6 text-slate-800 first:mt-0">
-                                  {children}
-                                </h2>
-                              ),
-                              h3: ({ children }) => (
-                                <h3 className="mb-2 mt-3 text-sm font-semibold leading-6 text-slate-800 first:mt-0">
-                                  {children}
-                                </h3>
-                              ),
-                              blockquote: ({ children }) => (
-                                <blockquote className="my-2 rounded-r-lg border-l-2 border-[#93a4cd] bg-[#eef2fb] px-3 py-2 text-[#34416a]">
-                                  {children}
-                                </blockquote>
-                              ),
-                              p: ({ children }) => (
-                                <p className="mb-3 last:mb-0">{children}</p>
-                              ),
-                              ul: ({ children }) => (
-                                <ul className="mb-3 ml-5 list-disc space-y-1.5 last:mb-0">
-                                  {children}
-                                </ul>
-                              ),
-                              ol: ({ children }) => (
-                                <ol className="mb-3 ml-5 list-decimal space-y-1.5 last:mb-0">
-                                  {children}
-                                </ol>
-                              ),
-                              li: ({ children }) => (
-                                <li className="pl-1 leading-6">{children}</li>
-                              ),
-                              strong: ({ children }) => (
-                                <strong className="font-semibold text-slate-800">{children}</strong>
-                              ),
-                              // Fenced code blocks come through with a
-                              // `language-xxx` className; inline code does not.
-                              code: ({ className, children }) => {
-                                const match = /language-(\w+)/.exec(className || "");
-                                const codeString = String(children).replace(/\n$/, "");
+                        {message.role === "assistant" && <span className="workspace-answer-mark" aria-hidden="true"><FileText size={16} /></span>}
+                        <div
+                          className={`workspace-bubble ${
+                            message.role === "user"
+                              ? "workspace-question"
+                              : "workspace-answer"
+                          }`}
+                        >
+                          {message.role === "assistant" && message.content === NOT_FOUND ? (
+                            <span className="font-semibold tracking-wide text-[#36457c]">{NOT_FOUND}</span>
+                          ) : message.role === "assistant" ? (
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              disallowedElements={["img"]}
+                              components={{
+                                h1: ({ children }) => (
+                                  <h1 className="mb-3 text-lg font-semibold leading-7 text-slate-800">
+                                    {children}
+                                  </h1>
+                                ),
+                                h2: ({ children }) => (
+                                  <h2 className="mb-2 mt-4 text-base font-semibold leading-6 text-slate-800 first:mt-0">
+                                    {children}
+                                  </h2>
+                                ),
+                                h3: ({ children }) => (
+                                  <h3 className="mb-2 mt-3 text-sm font-semibold leading-6 text-slate-800 first:mt-0">
+                                    {children}
+                                  </h3>
+                                ),
+                                blockquote: ({ children }) => (
+                                  <blockquote className="my-2 rounded-r-lg border-l-2 border-[#93a4cd] bg-[#eef2fb] px-3 py-2 text-[#34416a]">
+                                    {children}
+                                  </blockquote>
+                                ),
+                                p: ({ children }) => (
+                                  <p className="mb-3 last:mb-0">{children}</p>
+                                ),
+                                ul: ({ children }) => (
+                                  <ul className="mb-3 ml-5 list-disc space-y-1.5 last:mb-0">
+                                    {children}
+                                  </ul>
+                                ),
+                                ol: ({ children }) => (
+                                  <ol className="mb-3 ml-5 list-decimal space-y-1.5 last:mb-0">
+                                    {children}
+                                  </ol>
+                                ),
+                                li: ({ children }) => (
+                                  <li className="pl-1 leading-6">{children}</li>
+                                ),
+                                strong: ({ children }) => (
+                                  <strong className="font-semibold text-slate-800">{children}</strong>
+                                ),
+                                // Fenced code blocks come through with a
+                                // `language-xxx` className; inline code does not.
+                                code: ({ className, children }) => {
+                                  const match = /language-(\w+)/.exec(className || "");
+                                  const codeString = String(children).replace(/\n$/, "");
 
-                                if (match) {
+                                  if (match) {
+                                    return (
+                                      <code className="block overflow-x-auto whitespace-pre text-xs text-slate-800">
+                                        {codeString}
+                                      </code>
+                                    );
+                                  }
+
                                   return (
-                                    <code className="block overflow-x-auto whitespace-pre text-xs text-slate-800">
-                                      {codeString}
+                                    <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.9em] text-slate-800">
+                                      {children}
                                     </code>
                                   );
-                                }
-
-                                return (
-                                  <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.9em] text-slate-800">
+                                },
+                                pre: ({ children }) => (
+                                  <pre className="mb-3 overflow-x-auto rounded-lg border border-[var(--landing-border)] bg-slate-50 p-3 last:mb-0">
                                     {children}
-                                  </code>
-                                );
-                              },
-                              pre: ({ children }) => (
-                                <pre className="mb-3 overflow-x-auto rounded-lg border border-[var(--landing-border)] bg-slate-50 p-3 last:mb-0">
-                                  {children}
-                                </pre>
-                              ),
-                              table: ({ children }) => (
-                                <div className="mb-3 overflow-x-auto rounded-lg border border-[var(--landing-border)] last:mb-0">
-                                  <table className="w-full border-collapse text-left text-sm">
+                                  </pre>
+                                ),
+                                table: ({ children }) => (
+                                  <div className="mb-3 overflow-x-auto rounded-lg border border-[var(--landing-border)] last:mb-0">
+                                    <table className="w-full border-collapse text-left text-sm">
+                                      {children}
+                                    </table>
+                                  </div>
+                                ),
+                                thead: ({ children }) => (
+                                  <thead className="bg-slate-100">{children}</thead>
+                                ),
+                                tbody: ({ children }) => <tbody>{children}</tbody>,
+                                tr: ({ children }) => (
+                                  <tr className="border-b border-[var(--landing-border)] last:border-b-0">
                                     {children}
-                                  </table>
-                                </div>
-                              ),
-                              thead: ({ children }) => (
-                                <thead className="bg-slate-100">{children}</thead>
-                              ),
-                              tbody: ({ children }) => <tbody>{children}</tbody>,
-                              tr: ({ children }) => (
-                                <tr className="border-b border-[var(--landing-border)] last:border-b-0">
-                                  {children}
-                                </tr>
-                              ),
-                              th: ({ children }) => (
-                                <th className="border-r border-[var(--landing-border)] px-3 py-2 font-semibold text-slate-800 last:border-r-0">
-                                  {children}
-                                </th>
-                              ),
-                              td: ({ children }) => (
-                                <td className="border-r border-[var(--landing-border)] px-3 py-2 align-top text-slate-800 last:border-r-0">
-                                  {children}
-                                </td>
-                              ),
-                            }}
-                          >
-                            {message.content}
-                          </ReactMarkdown>
-                        ) : (
-                          message.content
-                        )}
+                                  </tr>
+                                ),
+                                th: ({ children }) => (
+                                  <th className="border-r border-[var(--landing-border)] px-3 py-2 font-semibold text-slate-800 last:border-r-0">
+                                    {children}
+                                  </th>
+                                ),
+                                td: ({ children }) => (
+                                  <td className="border-r border-[var(--landing-border)] px-3 py-2 align-top text-slate-800 last:border-r-0">
+                                    {children}
+                                  </td>
+                                ),
+                              }}
+                            >
+                              {answer}
+                            </ReactMarkdown>
+                          ) : (
+                            message.content
+                          )}
+                          {sources && (
+                            <details className="workspace-citations">
+                              <summary>
+                                <BookOpenText size={16} aria-hidden="true" />
+                                Source passages
+                                <ChevronDown size={16} aria-hidden="true" />
+                              </summary>
+                              <div className="workspace-citation-list">
+                                <ReactMarkdown disallowedElements={["img"]}>{sources}</ReactMarkdown>
+                              </div>
+                            </details>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {loading && (
                     <div className="flex justify-start">
@@ -559,6 +605,10 @@ export default function ChatPage() {
                       onUploaded={(documents) => {
                         setPdfs((current) => [...current, ...documents]);
                         setUploadOpen(true);
+                      }}
+                      onAsk={() => {
+                        setUploadOpen(false);
+                        questionRef.current?.focus();
                       }}
                       onClose={pdfs.length ? () => {
                         setUploadOpen(false);
@@ -610,6 +660,7 @@ export default function ChatPage() {
                 className="workspace-composer"
               >
                 <textarea
+                  ref={questionRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -647,6 +698,7 @@ export default function ChatPage() {
                     type="submit"
                     disabled={!input.trim() || !selectedPdfs.length || busy}
                     aria-label="Send question"
+                      title="Send question"
                     className="workspace-primary workspace-send"
                   >
                     <Send size={16} />

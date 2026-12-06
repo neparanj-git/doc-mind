@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/atkinson-hyperlegible-next";
-import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/inter/wght-italic.css";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
 
