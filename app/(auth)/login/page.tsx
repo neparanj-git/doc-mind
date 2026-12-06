@@ -92,8 +92,8 @@ export default function LoginPage() {
   return (
     <>
       <header className="doc-auth-heading">
-        <h1>Welcome back</h1>
-        <p>Sign in to continue with your PDFs.</p>
+        <h1 id="account-title">Welcome back</h1>
+        <p>Sign in to return to your workspace.</p>
       </header>
 
       <form onSubmit={handleSubmit} className="doc-auth-form" aria-busy={loading}>

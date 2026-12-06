@@ -13,7 +13,7 @@ export function ProcessOverview() {
       <ol className="doc-flow-stages" role="list">
         {stages.map(({ title, detail, Icon }, index) => (
           <li className="doc-stage" key={title}>
-            <Icon aria-hidden="true" strokeWidth={1.7} />
+            <span className="doc-stage-icon"><Icon size={21} aria-hidden="true" strokeWidth={1.7} /></span>
             <div>
               <h3>{title}</h3>
               <p>{detail}</p>

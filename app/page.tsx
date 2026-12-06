@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, FileText } from "lucide-react";
+import { DocumentPreview } from "./document-preview";
 import { HeroSurface } from "./hero-surface";
 import { LandingIntro } from "./landing-intro";
 import { ProcessOverview } from "./process-overview";
@@ -22,7 +23,7 @@ export default function Home() {
         <nav aria-label="Main navigation">
           <a className="doc-nav-overview" href="#how-it-works">How it works</a>
           <Link className="doc-login" href="/login" prefetch={false}>Log in</Link>
-          <Link className="doc-nav-action" href="/chat" prefetch={false}>Open workspace</Link>
+          <Link className="doc-primary doc-nav-primary" href="/chat" prefetch={false}>Open workspace</Link>
         </nav>
       </header>
 
@@ -30,24 +31,14 @@ export default function Home() {
         <div className="doc-hero-copy">
           <h1 id="hero-title">Ask your PDFs. <span>Find the passage.</span></h1>
           <p>Upload a PDF, ask a question, and see the passages behind the answer.</p>
-          <Link className="doc-primary" href="/chat" prefetch={false}>
-            Open workspace <ArrowRight aria-hidden="true" size={22} />
-          </Link>
-        </div>
-        <div className="doc-hero-art" aria-hidden="true">
-          <div className="doc-hero-paper">
-            <FileText size={40} strokeWidth={1.55} />
-            <span />
-            <span />
-            <span />
-            <span />
-            <span className="doc-hero-paper-highlight" />
-            <span className="doc-hero-paper-highlight" />
-            <span />
-            <span />
-            <span />
+          <div className="doc-hero-actions">
+            <Link className="doc-primary" href="/chat" prefetch={false}>
+              Open workspace <ArrowRight aria-hidden="true" size={18} />
+            </Link>
+            <a className="doc-hero-secondary" href="#how-it-works">How it works</a>
           </div>
         </div>
+        <DocumentPreview />
       </HeroSurface>
 
       <ProcessOverview />

@@ -104,8 +104,8 @@ export default function SignupPage() {
   return (
     <>
       <header className="doc-auth-heading">
-        <h1>Create your account</h1>
-        <p>Start chatting with your PDFs.</p>
+        <h1 id="account-title">Create your account</h1>
+        <p>Create a workspace for your PDFs.</p>
       </header>
 
       <form onSubmit={handleSubmit} className="doc-auth-form" aria-busy={loading}>
