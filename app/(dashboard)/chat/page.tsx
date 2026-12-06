@@ -14,25 +14,19 @@ import {
   Plus,
   Send,
   Trash2,
-  UploadCloud,
+  Paperclip,
   User,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { answerWithSources, NOT_FOUND } from "@/lib/grounding";
 import { supabase } from "@/lib/supabase";
+import { DocumentUpload } from "./document-upload";
+import type { WorkspaceDocument } from "./upload-pdfs";
 
 type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
-};
-
-type PDF = {
-  id: string;
-  name: string;
-  size: number;
-  pages?: number;
-  uploadedAt?: string;
 };
 
 type Conversation = {
@@ -45,23 +39,26 @@ export default function ChatPage() {
   const router = useRouter();
 
   const [messages, setMessages] = useState<Message[]>([]);
-  const [pdfs, setPdfs] = useState<PDF[]>([]);
+  const [pdfs, setPdfs] = useState<WorkspaceDocument[]>([]);
   const [excludedIds, setExcludedIds] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [error, setError] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState<boolean | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [loadingConversation, setLoadingConversation] = useState(false);
 
   const busy = loading || uploading || loadingConversation;
+  const showUpload = !pdfs.length || uploadOpen;
   const selectedPdfs = pdfs.filter((pdf) => !excludedIds.includes(pdf.id));
 
-  const fileRef = useRef<HTMLInputElement>(null);
+  const uploadToggle = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   const [userName, setUserName] = useState("");
@@ -71,7 +68,7 @@ export default function ChatPage() {
     endRef.current?.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
-  }, [messages, loading]);
+  }, [messages, loading, uploadOpen]);
 
   useEffect(() => {
     async function loadUser() {
@@ -108,6 +105,8 @@ export default function ChatPage() {
       setConversations(data.conversations || []);
     } catch (error) {
       setError((error as Error).message);
+    } finally {
+      setLoadingHistory(false);
     }
   }
 
@@ -129,6 +128,7 @@ export default function ChatPage() {
         throw new Error(data?.error || "Could not load this chat.");
       }
 
+      setUploadOpen(false);
       setActiveConversationId(conversationId);
       setMessages(data.messages ?? []);
       setPdfs(data.documents ?? []);
@@ -169,6 +169,7 @@ export default function ChatPage() {
       );
   
       if (conversationId === activeConversationId) {
+        setUploadOpen(false);
         setActiveConversationId(null);
         setMessages([]);
         setPdfs([]);
@@ -181,6 +182,7 @@ export default function ChatPage() {
   }
 
   function startNewChat() {
+    setUploadOpen(false);
     setActiveConversationId(null);
     setMessages([]);
     setPdfs([]);
@@ -190,55 +192,13 @@ export default function ChatPage() {
     if (window.matchMedia("(max-width: 720px)").matches) setSidebarOpen(false);
   }
 
-  async function upload(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files || []).filter(
-      (file) => file.type === "application/pdf"
-    );
-
-    if (!files.length) return;
-
-    const formData = new FormData();
-    files.forEach((file) => formData.append("files", file));
-    if (activeConversationId) {
-      formData.append("conversationId", activeConversationId);
-    }
-
-    setUploading(true);
-    setError("");
-
-    try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data?.error || "Upload failed.");
-      }
-
-      const uploaded = (data.uploaded || []).map(
-        (item: { document: PDF }) => item.document
-      );
-
-      setPdfs((current) => [...current, ...uploaded]);
-    } catch (error) {
-      setError((error as Error).message);
-    } finally {
-      setUploading(false);
-
-      if (fileRef.current) {
-        fileRef.current.value = "";
-      }
-    }
-  }
-
   async function send(e: React.FormEvent) {
     e.preventDefault();
 
     const question = input.trim();
     if (!question || busy || !selectedPdfs.length) return;
     const questionId = crypto.randomUUID();
+    setUploadOpen(false);
 
     setMessages((messages) => [
       ...messages,
@@ -356,9 +316,13 @@ export default function ChatPage() {
               Recent chats
             </p>
 
-            {conversations.length === 0 && (
+            {loadingHistory ? (
+              <div className="workspace-history-loading" role="status" aria-label="Loading recent chats">
+                <span /><span /><span />
+              </div>
+            ) : conversations.length === 0 && (
               <p className="px-2 text-sm text-slate-600">
-                Your chats will show up here.
+                Your chats appear here after you ask your first question.
               </p>
             )}
 
@@ -440,40 +404,28 @@ export default function ChatPage() {
           <div className="workspace-thread">
             <div className="workspace-thread-content">
               {loadingConversation ? (
-                <div className="flex justify-start">
-                  <div className="workspace-status flex items-center gap-2">
-                    <Loader2 size={16} className="animate-spin" />
-                    Loading chat
-                  </div>
+                <div className="workspace-chat-loading" role="status" aria-label="Loading chat">
+                  <span /><span /><span />
                 </div>
               ) : (
                 <>
                   {!messages.length && (
-                    <div className="workspace-empty">
-                      <span className="workspace-document-icon">
-                        <FileText size={29} strokeWidth={1.6} aria-hidden="true" />
-                      </span>
-                      <h2>{pdfs.length ? "What would you like to know?" : "Open a document"}</h2>
+                    <div className="workspace-empty" data-upload={showUpload}>
+                      <h2>{pdfs.length ? "What would you like to know?" : "Start with a PDF"}</h2>
                       <p>{pdfs.length
                         ? "Ask a question about the selected PDFs below."
-                        : "Upload a PDF to ask questions and see the passages behind the answers."}</p>
-                      {!pdfs.length && (
-                        <button type="button" className="workspace-primary" disabled={busy} onClick={() => fileRef.current?.click()}>
-                          {uploading ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <UploadCloud size={17} aria-hidden="true" />}
-                          {uploading ? "Uploading…" : "Upload a PDF"}
-                        </button>
-                      )}
+                        : "Upload a document to ask questions and see the passages behind the answers."}</p>
                     </div>
                   )}
                   {messages.map((message) => (
                     <div
                       key={message.id}
-                      className={`flex ${
+                      className={`workspace-message flex ${
                         message.role === "user" ? "justify-end" : "justify-start"
                       }`}
                     >
                       <div
-                        className={`max-w-[92%] min-w-0 break-words rounded-2xl px-4 py-3 text-sm leading-6 md:max-w-[85%] ${
+                        className={`max-w-[92%] min-w-0 break-words rounded-2xl px-4 py-3 text-base leading-6 md:max-w-[85%] ${
                           message.role === "user"
                             ? "bg-[#e1e8f8] text-[#27345a]"
                             : "border border-[var(--landing-border)] bg-white text-slate-800"
@@ -596,6 +548,24 @@ export default function ChatPage() {
                     </div>
                   )}
 
+                  {showUpload && (
+                    <DocumentUpload
+                      conversationId={activeConversationId}
+                      disabled={loading || loadingConversation}
+                      onBusy={(value) => {
+                        setUploading(value);
+                        if (value) setError("");
+                      }}
+                      onUploaded={(documents) => {
+                        setPdfs((current) => [...current, ...documents]);
+                        setUploadOpen(true);
+                      }}
+                      onClose={pdfs.length ? () => {
+                        setUploadOpen(false);
+                        uploadToggle.current?.focus();
+                      } : undefined}
+                    />
+                  )}
                   <div ref={endRef} />
                 </>
               )}
@@ -612,10 +582,10 @@ export default function ChatPage() {
 
               {pdfs.length > 0 && (
                 <fieldset className="mb-3">
-                  <legend className="mb-1 text-xs font-medium text-slate-600">Search these PDFs</legend>
+                  <legend className="mb-2 text-sm font-semibold text-slate-700">Search these PDFs</legend>
                   <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto">
                     {pdfs.map((pdf) => (
-                      <label key={pdf.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--landing-border)] bg-white/80 px-2 py-1 text-xs text-slate-800">
+                      <label key={pdf.id} className="workspace-source">
                         <input
                           type="checkbox"
                           className="accent-[#36457c]"
@@ -658,28 +628,20 @@ export default function ChatPage() {
                 />
 
                 <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={busy}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#36457c] hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    {uploading ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <UploadCloud size={16} />
-                    )}
-                    {uploading ? "Uploading" : "Upload PDF"}
-                  </button>
-
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="application/pdf"
-                    multiple
-                    hidden
-                    onChange={upload}
-                  />
+                  {pdfs.length > 0 ? (
+                    <button
+                      ref={uploadToggle}
+                      type="button"
+                      onClick={() => setUploadOpen((open) => !open)}
+                      aria-expanded={showUpload}
+                      aria-controls={showUpload ? "pdf-upload" : undefined}
+                      disabled={busy}
+                      className="workspace-attach"
+                    >
+                      <Paperclip size={17} aria-hidden="true" />
+                      {uploadOpen ? "Hide upload" : "Add PDFs"}
+                    </button>
+                  ) : <span />}
 
                   <button
                     type="submit"

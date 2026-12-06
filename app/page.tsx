@@ -29,7 +29,7 @@ export default function Home() {
       <HeroSurface>
         <div className="doc-hero-copy">
           <h1 id="hero-title">Ask your PDFs. <span>Find the passage.</span></h1>
-          <p>Upload a PDF, ask a question, and find the passage behind the answer.</p>
+          <p>Upload a PDF, ask a question, and see the passages behind the answer.</p>
           <Link className="doc-primary" href="/chat" prefetch={false}>
             Open workspace <ArrowRight aria-hidden="true" size={22} />
           </Link>
@@ -42,7 +42,7 @@ export default function Home() {
             <span />
             <span />
             <span className="doc-hero-paper-highlight" />
-            <span />
+            <span className="doc-hero-paper-highlight" />
             <span />
             <span />
             <span />
